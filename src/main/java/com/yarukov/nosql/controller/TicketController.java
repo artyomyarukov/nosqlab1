@@ -2,16 +2,21 @@ package com.yarukov.nosql.controller;
 
 import com.yarukov.nosql.dto.CreateTicketRequest;
 import com.yarukov.nosql.dto.TicketAnalyticsResponse;
+import com.yarukov.nosql.model.cassandra.TechnicalEvent;
 import com.yarukov.nosql.model.couchdb.TicketConflictException;
 import com.yarukov.nosql.model.couchdb.TicketDoc;
 import com.yarukov.nosql.model.couchdb.TicketTag;
 import com.yarukov.nosql.service.TicketService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +59,18 @@ public class TicketController {
             @RequestParam(required = false) String rev,
             @RequestHeader("X-Session-Token") String token) {
         return ResponseEntity.ok(ticketService.updateTicketStatus(id, status, token, rev));
+    }
+
+    @GetMapping("/{id}/events")
+    public List<TechnicalEvent> getLatestEvents(
+            @PathVariable String id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
+            @RequestParam(defaultValue = "20") int limit) {
+        if (limit < 1 || limit > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit должен быть от 1 до 100");
+        }
+        LocalDate date = weekStart == null ? LocalDate.now(ZoneOffset.UTC) : weekStart;
+        return ticketService.getLatestEvents(id, date, limit);
     }
 
     @GetMapping("/search")
