@@ -1,0 +1,81 @@
+@baseUrl = http://localhost:8080
+
+
+### 1. Вход оператора
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "operator1"
+}
+
+> {%
+    client.test("Вход успешен", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+        client.assert(!!response.body.token, "В ответе отсутствует токен");
+    });
+    if (response.status === 200 && response.body.token) {
+        client.global.set("auth_token", response.body.token);
+    }
+%}
+
+### 2. Получить пользователей и выбрать первого для тестового обращения
+GET {{baseUrl}}/api/users
+
+> {%
+    client.test("Есть пользователь для проверки", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+        client.assert(Array.isArray(response.body) && response.body.length > 0, "Список пользователей пуст");
+    });
+    if (response.status === 200 && Array.isArray(response.body) && response.body.length > 0) {
+        client.global.set("user_id", String(response.body[0].id));
+        const monday = new Date();
+        monday.setUTCHours(0, 0, 0, 0);
+        monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+        client.global.set("event_week", monday.toISOString().slice(0, 10));
+        client.log("Выбран пользователь " + response.body[0].id);
+    }
+%}
+
+### 3. Создать обращение и записать TICKET_CREATED уровня INFO в Cassandra
+POST {{baseUrl}}/api/tickets
+Content-Type: application/json
+X-Session-Token: {{auth_token}}
+
+{
+  "userId": "{{user_id}}",
+  "title": "Проверка Cassandra",
+  "description": "Тест уровней согласованности и чтения событий",
+  "tags": [],
+  "attachments": []
+}
+
+> {%
+    client.test("Обращение создано", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+        client.assert(!!response.body._id && !!response.body._rev, "Не получены ID и ревизия");
+    });
+    if (response.status === 200 && response.body._id) {
+        client.global.set("ticket_id", response.body._id);
+        client.global.set("ticket_rev", response.body._rev);
+        client.global.set("next_status", "IN_PROGRESS");
+        client.log("Создано обращение " + response.body._id);
+    }
+%}
+
+### 4. Сменить статус и записать TICKET_STATUS_UPDATED
+
+PUT {{baseUrl}}/api/tickets/{{ticket_id}}/status?status={{next_status}}&rev={{ticket_rev}}
+X-Session-Token: {{auth_token}}
+
+> {%
+    client.test("Статус изменён", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+    });
+    if (response.status === 200 && response.body._rev) {
+        client.global.set("stale_ticket_rev", client.global.get("ticket_rev"));
+        client.global.set("ticket_rev", response.body._rev);
+        client.global.set("next_status", response.body.status === "NEW" ? "IN_PROGRESS" : "NEW");
+    }
+%}
+
