@@ -29,8 +29,10 @@ public class TicketService {
     private final TicketQueryDao ticketQueryDao;
     private final UserCouchDao userCouchDao;
     private final AuthService authService;
+    private final TechnicalEventService technicalEventService;
 
     private static final Set<String> STATUSES = Set.of("NEW", "IN_PROGRESS", "RESOLVED", "CLOSED");
+    private static final String OBJECT_TYPE = "TICKET";
 
 
     public TicketDoc createTicket(CreateTicketRequest request, String token) {
@@ -54,7 +56,9 @@ public class TicketService {
                 .createdAt(Instant.now())
                 .build();
 
-        return ticketCrudDao.save(ticket);
+        TicketDoc saved = ticketCrudDao.save(ticket);
+        technicalEventService.record(OBJECT_TYPE, saved.getId(), "TICKET_CREATED", "Создано обращение со статусом NEW");
+        return saved;
     }
 
     public TicketDoc updateTicketStatus(String ticketId, String newStatus, String token, String expectedRev) {
@@ -73,10 +77,14 @@ public class TicketService {
         if (newStatus.equals(ticket.getStatus())) {
             return ticket;
         }
+        String previousStatus = ticket.getStatus();
         ticket.setStatus(newStatus);
         ticket.setChangeCount(ticket.getChangeCount() + 1);
 
-        return ticketCrudDao.save(ticket);
+        TicketDoc saved = ticketCrudDao.save(ticket);
+        technicalEventService.record(OBJECT_TYPE, ticketId, "TICKET_STATUS_UPDATED",
+                "Статус: " + previousStatus + " -> " + newStatus);
+        return saved;
     }
 
     public List<TicketDoc> getAllTickets() {

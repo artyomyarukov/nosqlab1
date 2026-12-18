@@ -6,6 +6,7 @@ import com.yarukov.nosql.model.couchdb.TicketConflictException;
 import com.yarukov.nosql.model.couchdb.TicketDoc;
 import com.yarukov.nosql.model.couchdb.TicketTag;
 import com.yarukov.nosql.service.TicketService;
+import com.yarukov.nosql.service.TechnicalEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final TechnicalEventService eventService;
 
     @ExceptionHandler(TicketConflictException.class)
     public ResponseEntity<Map<String, String>> handleConflict(TicketConflictException error) {
@@ -31,7 +33,14 @@ public class TicketController {
     public ResponseEntity<TicketDoc> createTicket(
             @RequestBody CreateTicketRequest request,
             @RequestHeader("X-Session-Token") String token) {
-        return ResponseEntity.ok(ticketService.createTicket(request, token));
+        try {
+            return ResponseEntity.ok(ticketService.createTicket(request, token));
+        } catch (RuntimeException error) {
+            if (request.userId() != null && !request.userId().isBlank()) {
+                eventService.recordError("USER", request.userId(), "TICKET_CREATION_FAILED", error);
+            }
+            throw error;
+        }
     }
 
     @GetMapping
@@ -53,8 +62,15 @@ public class TicketController {
             @RequestParam String status,
             @RequestParam(required = false) String rev,
             @RequestHeader("X-Session-Token") String token) {
-        return ResponseEntity.ok(ticketService.updateTicketStatus(id, status, token, rev));
+        try {
+            return ResponseEntity.ok(ticketService.updateTicketStatus(id, status, token, rev));
+        } catch (RuntimeException error) {
+            eventService.recordError("TICKET", id, "TICKET_UPDATE_FAILED", error);
+            throw error;
+        }
     }
+
+
 
     @GetMapping("/search")
     public ResponseEntity<List<TicketDoc>> search(
