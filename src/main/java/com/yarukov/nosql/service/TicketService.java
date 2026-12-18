@@ -1,27 +1,20 @@
 package com.yarukov.nosql.service;
 
-import com.yarukov.nosql.dao.cassandra.TechnicalEventDao;
 import com.yarukov.nosql.dao.couchdb.CouchDbReadDao.Source;
 import com.yarukov.nosql.dao.couchdb.TicketCrudDao;
 import com.yarukov.nosql.dao.couchdb.TicketQueryDao;
 import com.yarukov.nosql.dao.couchdb.UserCouchDao;
 import com.yarukov.nosql.dto.CreateTicketRequest;
 import com.yarukov.nosql.dto.TicketAnalyticsResponse;
-import com.yarukov.nosql.model.cassandra.TechnicalEvent;
 import com.yarukov.nosql.model.couchdb.TicketConflictException;
 import com.yarukov.nosql.model.couchdb.TicketDoc;
 import com.yarukov.nosql.model.couchdb.UserDoc;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,7 +29,7 @@ public class TicketService {
     private final TicketQueryDao ticketQueryDao;
     private final UserCouchDao userCouchDao;
     private final AuthService authService;
-    private final TechnicalEventDao technicalEventDao;
+    private final TechnicalEventService technicalEventService;
 
     private static final Set<String> STATUSES = Set.of("NEW", "IN_PROGRESS", "RESOLVED", "CLOSED");
     private static final String OBJECT_TYPE = "TICKET";
@@ -63,7 +56,9 @@ public class TicketService {
                 .createdAt(Instant.now())
                 .build();
 
-        return ticketCrudDao.save(ticket);
+        TicketDoc saved = ticketCrudDao.save(ticket);
+        technicalEventService.record(OBJECT_TYPE, saved.getId(), "TICKET_CREATED", "Создано обращение со статусом NEW");
+        return saved;
     }
 
     public TicketDoc updateTicketStatus(String ticketId, String newStatus, String token, String expectedRev) {
@@ -87,24 +82,9 @@ public class TicketService {
         ticket.setChangeCount(ticket.getChangeCount() + 1);
 
         TicketDoc saved = ticketCrudDao.save(ticket);
-        Instant occurredAt = Instant.now();
-        LocalDate date = occurredAt.atOffset(ZoneOffset.UTC).toLocalDate();
-        TechnicalEvent event = new TechnicalEvent(OBJECT_TYPE, ticketId, startOfWeek(date), occurredAt,
-                UUID.randomUUID(), "TICKET_STATUS_UPDATED", "INFO", "Статус: " + previousStatus + " -> " + newStatus);
-        try {
-            technicalEventDao.save(event);
-        } catch (DataAccessException error) {
-            log.warn("Не удалось записать событие смены статуса обращения {} в Cassandra", ticketId, error);
-        }
+        technicalEventService.record(OBJECT_TYPE, ticketId, "TICKET_STATUS_UPDATED",
+                "Статус: " + previousStatus + " -> " + newStatus);
         return saved;
-    }
-
-    public List<TechnicalEvent> getLatestEvents(String ticketId, LocalDate date, int limit) {
-        return technicalEventDao.findLatest(OBJECT_TYPE, ticketId, startOfWeek(date), limit);
-    }
-
-    private static LocalDate startOfWeek(LocalDate date) {
-        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
     public List<TicketDoc> getAllTickets() {

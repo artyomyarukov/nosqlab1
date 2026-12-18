@@ -34,6 +34,7 @@ public class UserService {
     private final UserCacheDao userCacheDao;
     private final CounterDao counterDao;
     private final ActionHistoryDao actionHistoryDao;
+    private final TechnicalEventService technicalEventService;
 
     public List<UserListItemResponse> getAllUsers() {
         return userCouchDao.findAll().stream()
@@ -124,7 +125,9 @@ public class UserService {
         userCacheDao.deleteById(userId);
         actionHistoryDao.deleteByUserId(userId);
 
-        return getUserProfile(userId, Source.PRIMARY);
+        UserProfileResponse response = getUserProfile(userId, Source.PRIMARY);
+        technicalEventService.record("USER", userId, "USER_PROFILE_UPDATED", "Обновлён профиль пользователя");
+        return response;
     }
 
     @Transactional
@@ -145,6 +148,8 @@ public class UserService {
 
         actionHistoryDao.deleteByUserId(userId);
 
+        technicalEventService.record("USER", userId, "NOTIFICATION_SENT",
+                "Обработана отправка уведомления типа " + request.getType());
         log.info("Уведомление оператором '{}' отправлено пользователю '{}'", session.getOperatorName(), user.getUsername());
         return NotificationResponse.builder()
                 .status("SENT")

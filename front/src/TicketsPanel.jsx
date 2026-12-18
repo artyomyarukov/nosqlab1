@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check,
-  ChevronRight, Clock3, Database, FileText, Headset, LoaderCircle,
+  ChevronRight, Clock3, Copy, Database, FileText, Headset, LoaderCircle,
   Paperclip, Plus, RefreshCw, Search, ShieldCheck, Tag, UserRound,
 } from 'lucide-react'
 import { api } from './api'
@@ -479,6 +479,8 @@ export default function TicketsPanel({ session, showToast, onError, onConnection
 
 function TicketDetail({ ticket, authorized, busy, updating, onChangeStatus }) {
   const [nextStatus, setNextStatus] = useState(ticket.status || 'NEW')
+  const [copyStatus, setCopyStatus] = useState('')
+  useEffect(() => setCopyStatus(''), [ticket._id, ticket.id])
   useEffect(() => setNextStatus(ticket.status || 'NEW'), [ticket.status, ticket._id, ticket.id])
   const attachments = Array.isArray(ticket.attachments) ? ticket.attachments : []
   const tags = Array.isArray(ticket.tags) ? ticket.tags : []
@@ -491,6 +493,18 @@ function TicketDetail({ ticket, authorized, busy, updating, onChangeStatus }) {
         <StatusBadge status={ticket.status} />
       </div>
       <h2 className="ticket-title">{ticket.title || 'Без заголовка'}</h2>
+      <div className="ticket-id-row">
+        <span>ID обращения</span><code>{ticketId(ticket)}</code>
+        <button type="button" className="button ghost compact" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(ticketId(ticket))
+            setCopyStatus('ID скопирован')
+          } catch {
+            setCopyStatus('Выделите и скопируйте ID вручную')
+          }
+        }}><Copy size={14} /> Скопировать</button>
+        <small role="status">{copyStatus}</small>
+      </div>
       <div className="ticket-meta">
         <span><Clock3 size={14} /> {dateLabel(ticket.createdAt)}</span>
         <span><RefreshCw size={14} /> Изменений: {ticket.changeCount ?? 0}</span>

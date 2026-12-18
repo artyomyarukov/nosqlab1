@@ -32,6 +32,20 @@ function authHeaders(token) {
 }
 
 export const api = {
+  events: (mode, filters, cursor, signal) => {
+    const params = new URLSearchParams({ weekStart: filters.weekStart })
+    if (mode === 'object') {
+      params.set('objectType', filters.objectType)
+      params.set('objectId', filters.objectId)
+    } else if (mode === 'type') {
+      params.set('eventType', filters.eventType)
+    } else {
+      params.set('level', filters.level)
+    }
+    if (cursor) params.set('cursor', cursor)
+    return request('/api/events/by-' + mode + '?' + params, { signal })
+  },
+
   login: (username) =>
     request('/api/auth/login', {
       method: 'POST',

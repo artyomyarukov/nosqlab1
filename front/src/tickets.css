@@ -1,4 +1,9 @@
+.ticket-id-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; font-size: 11px; color: var(--muted); }
+.ticket-id-row code { color: var(--ink); font-size: 11px; overflow-wrap: anywhere; user-select: all; }
+.ticket-id-row small { flex-basis: 100%; }
+
 .section-nav {
+  flex-wrap: wrap;
   display: flex;
   gap: 6px;
   width: fit-content;

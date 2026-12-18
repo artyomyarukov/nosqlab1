@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { API_URL, api } from './api'
 import TicketsPanel from './TicketsPanel'
+import EventsPanel from './EventsPanel'
 
 const STORAGE_KEY = 'food-delivery-operator-session'
 const UI_STORAGE_KEY = 'food-delivery-operator-ui'
@@ -82,7 +83,7 @@ function App() {
   const [storedUi] = useState(readStoredUi)
   const [session, setSession] = useState(readStoredSession)
   const [activeSection, setActiveSection] = useState(
-    storedUi.activeSection === 'tickets' ? 'tickets' : 'users',
+    ['users', 'tickets', 'events'].includes(storedUi.activeSection) ? storedUi.activeSection : 'users',
   )
   const [username, setUsername] = useState('operator1')
   const [remaining, setRemaining] = useState(0)
@@ -317,9 +318,18 @@ function App() {
           >
             <Headset size={17} /> Служба поддержки
           </button>
+          <button
+            className={activeSection === 'events' ? 'section-tab active' : 'section-tab'}
+            aria-current={activeSection === 'events' ? 'page' : undefined}
+            onClick={() => setActiveSection('events')}
+          >
+            <Activity size={17} /> События системы
+          </button>
         </nav>
 
-        {activeSection === 'tickets' ? (
+        {activeSection === 'events' ? (
+          <EventsPanel />
+        ) : activeSection === 'tickets' ? (
           <TicketsPanel
             session={session}
             showToast={showToast}
