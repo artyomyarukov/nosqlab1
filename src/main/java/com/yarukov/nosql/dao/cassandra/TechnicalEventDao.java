@@ -9,6 +9,7 @@ import com.datastax.oss.driver.api.core.cql.SimpleStatement;
 import com.yarukov.nosql.dto.TechnicalEventPage;
 import com.yarukov.nosql.model.cassandra.TechnicalEvent;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.cassandra.core.CassandraTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -18,6 +19,7 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class TechnicalEventDao {
 
     private static final String SELECT_BY_WEEK = """
@@ -37,7 +39,11 @@ public class TechnicalEventDao {
             batch.addStatement(insert.bind(event.objectType(), event.objectId(), event.weekStart(),
                     event.occurredAt(), event.eventId(), event.eventType(), event.level(), event.message()));
         }
-        session.execute(batch.build().setIdempotent(true));
+        ResultSet result = session.execute(batch.build().setIdempotent(true));
+        var coordinator = result.getExecutionInfo().getCoordinator();
+        if (coordinator != null) {
+            log.info("Координатор записи событий Cassandra — {}", coordinator.getEndPoint());
+        }
     }
 
     public TechnicalEventPage findLatest(String objectType, String objectId, LocalDate weekStart, int limit,
@@ -69,6 +75,10 @@ public class TechnicalEventDao {
         }
 
         ResultSet result = session.execute(statement);
+        var coordinator = result.getExecutionInfo().getCoordinator();
+        if (coordinator != null) {
+            log.info("Координатор чтения событий Cassandra — {}", coordinator.getEndPoint());
+        }
         PagingState nextState = result.getExecutionInfo().getSafePagingState();
         int available = result.getAvailableWithoutFetching();
         List<TechnicalEvent> events = new ArrayList<>(available);
